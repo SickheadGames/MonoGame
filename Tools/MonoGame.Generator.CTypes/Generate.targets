@@ -9,7 +9,8 @@
 	<PropertyGroup>
 		<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
 		<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
-		<_CTypesManifest>$(IntermediateOutputPath)ctypes.manifest</_CTypesManifest>
+		<!-- IntermediateOutputPath isn't set yet when this is imported. -->
+		<_CTypesManifest>$(BaseIntermediateOutputPath)$(Configuration)\ctypes.manifest</_CTypesManifest>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -23,14 +24,13 @@
 	</Target>
 	
 	<Target Name="RunCTypesGenerator"
-			DependsOnTargets="CoreCompile;CopyFilesToOutputDirectory"
-			AfterTargets="CopyFilesToOutputDirectory"
+			Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'"
+			AfterTargets="CoreCompile"
 			BeforeTargets="BuildMGCPW;BuildMGCPU"
-			Inputs="$(CTypesInputDll);$(_CTypesDll)"
+			Inputs="@(IntermediateAssembly);$(_CTypesDll)"
 			Outputs="@(_CTypesOutputs);$(_CTypesManifest)">
 
 		<Error Condition="'$(CTypesOutput)' == ''" Text="CTypesOutput was not set!" />
-		<Error Condition="'$(CTypesInputDll)' == ''" Text="CTypesInputDll was not set!" />
 		<Error Condition="'$(CTypesNamespace)' == ''" Text="CTypesNamespace was not set!" />
 
 		<!-- Build the generator quietly to avoid more spew in the output. -->
@@ -43,7 +43,10 @@
 		<Error Condition="'$(_CTypesDll)' == '' Or !Exists('$(_CTypesDll)')" Text="MonoGame.Generator.CTypes generator failed to build." />
 
 		<!-- Run the generator. -->		
-		<Exec Command="dotnet &quot;$(_CTypesDll)&quot; &quot;$(CTypesOutput.TrimEnd('\/'))&quot; &quot;$(CTypesInputDll)&quot; &quot;$(CTypesNamespace)&quot;"
+		<Copy SourceFiles="@(ReferenceCopyLocalPaths->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference'))" DestinationFolder="$(IntermediateOutputPath)" SkipUnchangedFiles="true">
+			<Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+		</Copy>
+		<Exec Command="dotnet &quot;$(_CTypesDll)&quot; &quot;$(CTypesOutput.TrimEnd('\/'))&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; &quot;$(CTypesNamespace)&quot;"
 		  WorkingDirectory="$(MSBuildThisFileDirectory)"
 		  IgnoreExitCode="true">
 			<Output TaskParameter="ExitCode" PropertyName="_ExitCode" />
