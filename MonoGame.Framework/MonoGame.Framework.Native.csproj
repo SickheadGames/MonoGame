@@ -14,7 +14,6 @@
     <Platforms>AnyCPU</Platforms>
     <IsAotCompatible>true</IsAotCompatible>
     <CTypesOutput>$(MSBuildThisFileDirectory)..\native\monogame\include\</CTypesOutput>
-    <CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework\Native\$(Configuration)\MonoGame.Framework.dll</CTypesInputDll>
     <CTypesNamespace>MonoGame.Interop.</CTypesNamespace>
   </PropertyGroup>
 

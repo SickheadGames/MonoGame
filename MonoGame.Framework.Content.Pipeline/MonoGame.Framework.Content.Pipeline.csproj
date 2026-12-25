@@ -19,7 +19,6 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CTypesOutput>$(MSBuildThisFileDirectory)..\native\pipeline\include</CTypesOutput>
-    <CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
     <CTypesNamespace>MonoGame.Framework.Content.Pipeline.Interop.</CTypesNamespace>	  
   </PropertyGroup>
 
@@ -62,6 +61,8 @@
   <ItemGroup>
     <ProjectReference Include="..\MonoGame.Framework\MonoGame.Framework.DesktopGL.csproj">
       <PrivateAssets>All</PrivateAssets>
+      <!-- DesktopGL doesn't appear to use this, and passing it triggers a second build in the same obj folder, causing a race condition. -->
+      <GlobalPropertiesToRemove>DisableMonoGameToolAssets</GlobalPropertiesToRemove>
     </ProjectReference>
   </ItemGroup>
 
@@ -84,33 +85,41 @@
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- Host architecture: Linux/macOS build only for the underlying architecture (no cross-compilation). -->
+    <!-- VS skips arm64 on x64 hosts. -->
+    <!-- VS still builds both on Windows on ARM, and that's fine for now thanks to Prism. -->
+    <NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>
+    <NativeArch Condition="'$(NativeArch)' == ''">x64</NativeArch>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Windows x64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll" Condition="Exists('..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')" Visible="false">
+    <Content Include="..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll" Condition="('$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT') or Exists('..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')" Visible="false">
       <Link>runtimes\win-x64\native\mgpipeline.dll</Link>
       <PackagePath>runtimes\win-x64\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Windows arm64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll" Condition="Exists('..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll')" Visible="false">
+    <Content Include="..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll" Condition="('$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and ('$(BuildingInsideVisualStudio)' != 'true' or '$(NativeArch)' == 'arm64')) or Exists('..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll')" Visible="false">
       <Link>runtimes\win-arm64\native\mgpipeline.dll</Link>
       <PackagePath>runtimes\win-arm64\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Linux x64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so" Condition="Exists('..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so')" Visible="false">
+    <Content Include="..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so" Condition="('$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('Linux')) and '$(NativeArch)' == 'x64') or Exists('..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so')" Visible="false">
        <Link>runtimes\linux-x64\native\libmgpipeline.so</Link>
       <PackagePath>runtimes\linux-x64\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Linux arm64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so" Condition="Exists('..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so')" Visible="false">
+    <Content Include="..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so" Condition="('$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('Linux')) and '$(NativeArch)' == 'arm64') or Exists('..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so')" Visible="false">
       <Link>runtimes\linux-arm64\native\libmgpipeline.so</Link>
       <PackagePath>runtimes\linux-arm64\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- macOS (universal binary) -->
-    <Content Include="..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib" Condition="Exists('..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')" Visible="false">
+    <Content Include="..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib" Condition="('$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('OSX'))) or Exists('..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')" Visible="false">
       <PackagePath>runtimes\osx\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -138,7 +147,7 @@
 
   <Import Project="..\Tools\MonoGame.Generator.CTypes\Generate.targets" />
   
-  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" AfterTargets="CopyFilesToOutputDirectory">
+  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'" AfterTargets="CoreCompile">
     <Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
     </Exec>
@@ -146,16 +155,11 @@
     <Exec Command="premake5 vs2022" WorkingDirectory="../native/pipeline/" />
     <!-- Build x64 -->
     <Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=x64" WorkingDirectory="../native/pipeline/" />
-    <!-- Build arm64 (cross-compile on same host) when building from CI -->
-    <Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true'" />
+    <!-- Build arm64 (cross-compile on same host) when building from CI, or when in Visual Studio on arm64. -->
+    <Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true' or '$(NativeArch)' == 'arm64'" />
   </Target>
 
-  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" AfterTargets="CopyFilesToOutputDirectory">
-    <PropertyGroup>
-      <!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
-      <NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>
-      <NativeArch Condition="'$(NativeArch)' == ''">x64</NativeArch>
-    </PropertyGroup>
+  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT' and '$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'" AfterTargets="CoreCompile">
     <Exec Command="premake5 --mg-arch=$(NativeArch) gmake" WorkingDirectory="../native/pipeline/" />
     <Exec Command="make config=$(Configuration.ToLower())" WorkingDirectory="../native/pipeline/" />
   </Target>
